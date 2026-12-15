@@ -75,7 +75,7 @@ Install the following:
 ### 2. Clone the repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/munna54-8/invoiceflow-ai.git
 cd AI-Invoice-Automation
 ```
 
