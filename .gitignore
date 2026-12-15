@@ -1,0 +1,36 @@
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# Secrets
+.env
+.env.*
+
+# Allow example environment file
+!.env.example
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated files
+data/processed/*
+data/reports/*
+
+# Invoice files
+data/invoices/*
+!data/invoices/.gitkeep
+!data/invoices/sample_invoice.pdf
+
+# Large OCR test file
+data/invoices/scanned_test_invoice.pdf
+
+# Archived application versions
+_archive/
+
+# IDE and operating system
+.vscode/
+.DS_Store
+Thumbs.db

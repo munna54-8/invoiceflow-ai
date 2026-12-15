@@ -1,0 +1,13 @@
+streamlit
+pandas
+pymupdf
+pillow
+pytesseract
+pydantic
+python-dotenv
+plotly
+openpyxl
+reportlab
+google-genai
+
+
