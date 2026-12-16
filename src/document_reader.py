@@ -1,14 +1,19 @@
 
+import os
+import shutil
+
 import pymupdf as fitz
 import pytesseract
 from PIL import Image
 from io import BytesIO
 
 
-# Tell Python where Tesseract is installed
-pytesseract.pytesseract.tesseract_cmd = (
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-)
+# Find Tesseract automatically from the system PATH.
+# Allow an optional custom path through an environment variable.
+tesseract_path = os.getenv("TESSERACT_CMD") or shutil.which("tesseract")
+
+if tesseract_path:
+    pytesseract.pytesseract.tesseract_cmd = tesseract_path
 
 
 def extract_text_from_pdf(pdf_path):
@@ -27,6 +32,12 @@ def extract_text_from_pdf(pdf_path):
 
             # If no text exists, use OCR
             if not page_text:
+                if not shutil.which("tesseract") and not os.getenv("TESSERACT_CMD"):
+                    return (
+                        "ERROR: Tesseract OCR is not installed "
+                        "or its executable path is not configured."
+                    )
+
                 pix = page.get_pixmap(dpi=300)
 
                 image = Image.open(

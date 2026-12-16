@@ -1,4 +1,4 @@
-
+import streamlit as st
 import os
 import json
 from dotenv import load_dotenv
@@ -11,11 +11,21 @@ load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 
+# Read from Streamlit Cloud secrets if not found locally.
+if not API_KEY:
+    try:
+        API_KEY = st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        API_KEY = None
+
 PRIMARY_MODEL = "gemini-3.8-flash"
 BACKUP_MODEL = "gemini-3.5-flash-lite"
 
 if not API_KEY:
-    raise ValueError("GEMINI_API_KEY not found in .env")
+    raise ValueError(
+    "GEMINI_API_KEY not configured. "
+    "Set it in your local .env file or deployment secrets."
+)
 
 client = genai.Client(api_key=API_KEY)
 
