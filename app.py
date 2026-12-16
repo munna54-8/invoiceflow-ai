@@ -104,11 +104,23 @@ st.markdown(
 )
 
 init_db()
+def format_compact_currency(amount, currency):
+    amount = float(amount or 0)
+
+    if abs(amount) >= 1_000_000:
+        value = f"{amount / 1_000_000:.2f}M"
+    elif abs(amount) >= 1_000:
+        value = f"{amount / 1_000:.2f}K"
+    else:
+        value = f"{amount:,.2f}"
+
+    return f"{currency} {value}"
 
 
 # ==================================================
 # 3. SESSION STATE
 # ==================================================
+
 
 defaults = {
     "invoice": None,
@@ -117,8 +129,14 @@ defaults = {
     "invoice_saved": False,
     "processed_filename": "",
     "review_version": 0,
-    "navigation": "Overview"
+    "navigation": "Overview",
+
+    # Multiple invoice upload queue
+    "upload_queue": [],
+    "queue_index": 0,
+    "queue_results": []
 }
+
 
 for key, value in defaults.items():
     if key not in st.session_state:
@@ -153,6 +171,7 @@ with st.sidebar:
     st.caption("Version 1.1")
 
 
+
 # ==================================================
 # 5. OVERVIEW DASHBOARD
 # ==================================================
@@ -168,9 +187,9 @@ if page == "Overview":
 
         st.markdown("### Manage your invoices in one place")
         st.write(
-            "Upload an invoice and let AI extract the details. "
+            "Upload supplier invoices and let AI extract the details. "
             "Review the information, validate it and approve it "
-            "before it is saved."
+            "before saving."
         )
 
         st.divider()
@@ -180,13 +199,12 @@ if page == "Overview":
         with left:
             st.markdown("#### Get started")
             st.write(
-                "Your first step is to upload a supplier invoice. "
-                "InvoiceFlow will read the PDF and prepare the details "
-                "for your review."
+                "Upload a digital or scanned PDF invoice. "
+                "InvoiceFlow will extract the information for your review."
             )
 
             st.button(
-                "＋ Upload your first invoice",
+                "Upload your first invoice",
                 type="primary",
                 width="stretch",
                 on_click=navigate_to,
@@ -202,7 +220,7 @@ if page == "Overview":
                 1. **Upload** your invoice PDF.
                 2. **Extract** details using AI and OCR.
                 3. **Review** the extracted information.
-                4. **Validate** totals and VAT.
+                4. **Validate** invoice details and totals.
                 5. **Approve** and save the invoice.
                 """
             )
@@ -213,7 +231,10 @@ if page == "Overview":
             analytics_df["currency"].dropna().unique().tolist()
         )
 
-        if currencies:
+        if not currencies:
+            st.warning("No currency information is available.")
+
+        else:
             selected_currency = st.selectbox(
                 "Currency",
                 currencies,
@@ -226,32 +247,58 @@ if page == "Overview":
 
             metrics = calculate_invoice_metrics(dashboard_df)
 
+            # KPI CARDS
             col1, col2, col3, col4 = st.columns(4)
 
             col1.metric(
                 "Invoices",
                 metrics["invoice_count"]
             )
+
             col2.metric(
                 "Total spending",
-                f"{selected_currency} {metrics['total_spending']:,.2f}"
+                format_compact_currency(
+                    metrics["total_spending"],
+                    selected_currency
+                ),
+                help=(
+                    f"Exact amount: {selected_currency} "
+                    f"{metrics['total_spending']:,.2f}"
+                )
             )
+
             col3.metric(
                 "Total VAT",
-                f"{selected_currency} {metrics['total_vat']:,.2f}"
+                format_compact_currency(
+                    metrics["total_vat"],
+                    selected_currency
+                ),
+                help=(
+                    f"Exact amount: {selected_currency} "
+                    f"{metrics['total_vat']:,.2f}"
+                )
             )
+
             col4.metric(
                 "Average invoice",
-                f"{selected_currency} {metrics['average_invoice_value']:,.2f}"
+                format_compact_currency(
+                    metrics["average_invoice_value"],
+                    selected_currency
+                ),
+                help=(
+                    f"Exact amount: {selected_currency} "
+                    f"{metrics['average_invoice_value']:,.2f}"
+                )
             )
 
             st.divider()
 
+            # UPLOAD ACTION
             col_action, col_note = st.columns([1, 2])
 
             with col_action:
                 st.button(
-                    "＋ Upload invoice",
+                    "Upload invoice",
                     type="primary",
                     width="stretch",
                     on_click=navigate_to,
@@ -260,27 +307,50 @@ if page == "Overview":
 
             with col_note:
                 st.caption(
-                    "New invoice? Upload it, review the extracted details "
+                    "Upload a new invoice, review the extracted details "
                     "and approve it before saving."
                 )
 
+            st.divider()
+
+            # RECENT INVOICES
             st.subheader("Recent invoices")
+            st.caption("Your five most recently approved invoices.")
 
-            recent_columns = [
-                "invoice_number",
-                "supplier",
-                "invoice_date",
-                "total",
-                "currency"
-            ]
+            recent_df = dashboard_df.head(5).copy()
 
-            available_columns = [
-                column for column in recent_columns
-                if column in dashboard_df.columns
+            recent_df["invoice_date"] = (
+                recent_df["invoice_date"]
+                .dt.strftime("%d %b %Y")
+                .fillna("—")
+            )
+
+            recent_df["total"] = recent_df["total"].apply(
+                lambda amount: (
+                    f"{selected_currency} {float(amount):,.2f}"
+                    if amount is not None and amount == amount
+                    else "—"
+                )
+            )
+
+            recent_df = recent_df.rename(
+                columns={
+                    "invoice_number": "Invoice number",
+                    "supplier": "Supplier",
+                    "invoice_date": "Invoice date",
+                    "total": "Total amount"
+                }
+            )
+
+            display_columns = [
+                "Invoice number",
+                "Supplier",
+                "Invoice date",
+                "Total amount"
             ]
 
             st.dataframe(
-                dashboard_df[available_columns].head(5),
+                recent_df[display_columns],
                 width="stretch",
                 hide_index=True
             )
@@ -291,16 +361,6 @@ if page == "Overview":
                 args=("Invoices",)
             )
 
-        else:
-            st.info(
-                "No currency information is available in the invoice records."
-            )
-            st.button(
-                "＋ Upload invoice",
-                type="primary",
-                on_click=navigate_to,
-                args=("Invoices",)
-            )
 
 
 # ==================================================
@@ -732,19 +792,13 @@ elif page == "Analytics":
 
             col1, col2, col3, col4 = st.columns(4)
 
-            col1.metric("Invoices", metrics["invoice_count"])
-            col2.metric(
-                "Total spending",
-                f"{selected_currency} {metrics['total_spending']:,.2f}"
-            )
-            col3.metric(
-                "Total VAT",
-                f"{selected_currency} {metrics['total_vat']:,.2f}"
-            )
-            col4.metric(
-                "Average invoice",
-                f"{selected_currency} {metrics['average_invoice_value']:,.2f}"
-            )
+            col1.metric("Invoices",metrics["invoice_count"])
+
+            col2.metric("Total spending",format_compact_currency(metrics["total_spending"],selected_currency),help=f"Exact amount: {selected_currency} {metrics['total_spending']:,.2f}")
+
+            col3.metric("Total VAT",format_compact_currency(metrics["total_vat"],selected_currency),help=f"Exact amount: {selected_currency} {metrics['total_vat']:,.2f}")
+
+            col4.metric("Average invoice",format_compact_currency(metrics["average_invoice_value"],selected_currency),help=f"Exact amount: {selected_currency} {metrics['average_invoice_value']:,.2f}")
 
             st.divider()
 
@@ -753,18 +807,35 @@ elif page == "Analytics":
             monthly_data = get_monthly_spending(filtered_df)
 
             if not monthly_data.empty:
-                monthly_chart = px.line(
-                    monthly_data,
-                    x="month",
-                    y="total",
-                    markers=True,
-                    title="Monthly invoice spending"
-                )
+                monthly_chart = px.bar(
+                monthly_data,
+                x="month",
+                y="total",
+                text_auto=",.2f",
+                title="Monthly invoice spending")
+
+                monthly_chart.update_traces(
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate=(
+                    "Month: %{x}<br>"
+                    f"Spending: {selected_currency} "
+                    "%{y:,.2f}<extra></extra>"))
+
+                monthly_chart.update_layout(
+                 height=400,
+                 template="plotly_white",
+                 xaxis_title="Month",
+                 yaxis_title=f"Amount ({selected_currency})",
+                 showlegend=False)
+
+                monthly_chart.update_yaxes(
+                 tickformat=",.0f",
+                 rangemode="tozero")
 
                 monthly_chart.update_layout(
                     xaxis_title="Month",
-                    yaxis_title=f"Amount ({selected_currency})"
-                )
+                    yaxis_title=f"Amount ({selected_currency})")
                 monthly_chart.update_xaxes(type="category")
 
                 st.plotly_chart(
